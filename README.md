@@ -56,6 +56,10 @@ python3 tests/test_weapon_api.py
 
 They show that the file loads and that the lists and the buff row decide as intended. They cannot show what the real client does: every change still needs a look in the game.
 
+## Licence
+
+MIT, see `LICENSE`.
+
 ## Credits
 
 The buff checks (Well Fed, eating, the weapon coating) follow ToppedOff Forever by severd8, which is under the MIT licence.

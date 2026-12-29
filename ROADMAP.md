@@ -4,8 +4,7 @@ The addon grows with Sid's own play. It goes onto an addon site only when the li
 
 ## Now that the source is public
 
-- There is no licence file yet. Until there is one, nobody else may copy or change this code.
-- The buff checks follow ToppedOff Forever by severd8 (MIT). Its copyright line and the MIT text belong in this repository beside the credit in the README.
+- Still to do: the buff checks follow ToppedOff Forever by severd8 (MIT). Its copyright line and the MIT text belong in this repository beside the credit in the README.
 
 ## Check in the game (0.4.0, tested only in the stand-in game so far)
 
