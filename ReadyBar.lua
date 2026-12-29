@@ -9,8 +9,10 @@
 --   none    -  never lights, just a button with its cooldown
 -- Above it sits a second row that is usually empty: your long buffs, each shown only while
 -- it is missing or about to run out, and cast or used with a click (class buffs, Well Fed,
--- Well-Rested from the Cozy Sleeping Bag, a weapon oil, elixirs you carry). That row hides
--- in combat: the game doesn't let an addon read your buffs or change a button then.
+-- Well-Rested from the Cozy Sleeping Bag, a weapon oil, elixirs you carry; for a Rogue the
+-- poison on each weapon). That row hides in combat: the game doesn't let an addon read your
+-- buffs or change a button then.
+-- The starting lists depend on the class: Priest, Druid and Rogue have their own.
 -- The buff checks follow ToppedOff Forever by severd8 (MIT licence), which Sid used before.
 --
 -- Forever hides your health and mana from addons: they can't be compared or calculated
@@ -36,7 +38,8 @@
 --                          "Well Fed". With several, rest the mouse on the icon for a second and
 --                          the others open above it. The food you ate last is the default from
 --                          then on, whether you ate it from this bar, from your bags or from an
---                          action button. The weapon oil icon works the same way for clicks here.
+--                          action button. The weapon oil icon works the same way for clicks here,
+--                          and so do a Rogue's two poison icons, each hand with its own default.
 -- /rbar buff warn <min>    how long before a buff ends it shows up (3 minutes to start with)
 -- /rbar buff defaults      the starting buff list for your class again
 -- /rbar on | off           the whole bar
@@ -48,18 +51,39 @@
 -- /rbar probe              what the game told this addon the last times you lost control
 
 local ADDON = ...
-local VERSION = "0.3.7"
+local VERSION = "0.4.0"
 
 local SIZE, GAP = 45, 3     -- an action button's size
 local POTION_PCT, PRAYER_PCT = 20, 35
+-- the player's class as the game names it in every language ("PRIEST"), nil when it doesn't say
+local function playerClass()
+    if not UnitClass then
+        return nil
+    end
+    local ok, _, token = pcall(UnitClass, "player")
+    if not ok or type(token) ~= "string" or (issecretvalue ~= nil and issecretvalue(token) == true) then
+        return nil
+    end
+    return token
+end
+-- each class's own skills for a bad moment (one the character doesn't know yet waits unseen)
+local CLASS_SLOTS = {
+    PRIEST = { { what = "spell", name = "Desperate Prayer", trigger = "health", pct = PRAYER_PCT } },
+    DRUID = { { what = "spell", name = "Barkskin", trigger = "health", pct = PRAYER_PCT } },
+    ROGUE = { { what = "spell", name = "Evasion", trigger = "health", pct = PRAYER_PCT },
+        { what = "spell", name = "Vanish", trigger = "none" } },
+}
 local function defaultSlots()
-    return {
+    local list = {
         { what = "potion", trigger = "health", pct = POTION_PCT },
         { what = "spell", name = "Will to Survive", trigger = "control" },
-        { what = "spell", name = "Desperate Prayer", trigger = "health", pct = PRAYER_PCT },
-        { what = "trinket", slot = 13, trigger = "none" },
-        { what = "trinket", slot = 14, trigger = "none" },
     }
+    for _, entry in ipairs(CLASS_SLOTS[playerClass() or ""] or {}) do
+        list[#list + 1] = { what = entry.what, name = entry.name, trigger = entry.trigger, pct = entry.pct }
+    end
+    list[#list + 1] = { what = "trinket", slot = 13, trigger = "none" }
+    list[#list + 1] = { what = "trinket", slot = 14, trigger = "none" }
+    return list
 end
 local DEFAULTS = { on = true, actionbar = true, warn = 3 }
 local db = { on = true, actionbar = true, slots = defaultSlots() }
@@ -1055,21 +1079,36 @@ local WELL_FED = { "well fed", "increased agility", "increased intellect", "incr
 local EATING = { "food", "food & drink", "refreshment" }
 local RESTED = { aura = "well-rested", bag = "Cozy Sleeping Bag", stacks = 3 }
 local OILS = { "wizard oil", "mana oil" }
+-- a Rogue's poisons: the first kind in your bags is the starting choice for either hand
+local POISONS = { "instant poison", "deadly poison", "crippling poison", "wound poison", "mind-numbing poison" }
+-- each hand: its equipment slot, where its last choice is kept, and the name of its choice list
+local HANDS = {
+    main = { slot = 16, key = "oil", kind = "oil", word = "main-hand", enum = "MainHand", legacy = 0 },
+    off = { slot = 17, key = "offhand", kind = "offhand", word = "off-hand", enum = "OffHand", legacy = 4 },
+}
+local function handOf(entry)
+    return HANDS[entry.hand == "off" and "off" or "main"]
+end
+local function coatings()
+    if playerClass() == "ROGUE" then
+        return POISONS, "poison"
+    end
+    return OILS, "wizard oil or mana oil"
+end
 local LEVEL_CAP = 60
 
 local function defaultBuffs()
     local list = {}
-    local class
-    if UnitClass then
-        local ok, _, token = pcall(UnitClass, "player")
-        class = ok and not hidden(token) and token or nil
-    end
+    local class = playerClass()
     for _, name in ipairs(CLASS_BUFFS[class or ""] or {}) do
         list[#list + 1] = { kind = "spell", name = name }
     end
     list[#list + 1] = { kind = "food" }
     list[#list + 1] = { kind = "rested" }
     list[#list + 1] = { kind = "weapon" }
+    if class == "ROGUE" then
+        list[#list + 1] = { kind = "weapon", hand = "off" }
+    end
     return list
 end
 
@@ -1177,13 +1216,17 @@ if hooksecurefunc then
     end
 end
 
--- what is on your main hand for a while (oils, stones, poisons): seconds left of the
--- longest (0 = no end), nil when there is none, false when the game doesn't say
-local function weaponBuffLeft()
+-- what is on a weapon for a while (oils, stones, poisons): seconds left of the
+-- longest (0 = no end), nil when there is none, false when the game doesn't say.
+-- hand: one of HANDS (the main hand without it).
+-- Not told apart yet: in Forever a stone and a poison share a weapon, and a stone alone
+-- counts here as a coated weapon.
+local function weaponBuffLeft(hand)
+    hand = hand or HANDS.main
     local api = C_Item and C_Item.GetWeaponEnchantInfo
     local slots = Enum and Enum.WeaponSlot
-    if api and slots then
-        local ok, list = pcall(api, slots.MainHand)
+    if api and slots and slots[hand.enum] ~= nil then
+        local ok, list = pcall(api, slots[hand.enum])
         if ok and not hidden(list) and type(list) == "table" then
             local permanent = Enum.ItemEnchantType and Enum.ItemEnchantType.Permanent
             local best
@@ -1209,7 +1252,9 @@ local function weaponBuffLeft()
     if not GetWeaponEnchantInfo then
         return false
     end
-    local ok, has, expires = pcall(GetWeaponEnchantInfo)
+    -- the old call answers for both hands at once: four values each, the main hand first
+    local all = { pcall(GetWeaponEnchantInfo) }
+    local ok, has, expires = all[1], all[2 + hand.legacy], all[3 + hand.legacy]
     if not ok or hidden(has) then
         return false
     end
@@ -1233,6 +1278,9 @@ local function buffLabel(entry)
     elseif entry.kind == "rested" then
         return "Well-Rested (" .. RESTED.bag .. ")"
     elseif entry.kind == "weapon" then
+        if playerClass() == "ROGUE" then
+            return handOf(entry).word .. " poison"
+        end
         return "weapon oil"
     end
     return tostring(entry.name)
@@ -1308,23 +1356,33 @@ local function judge(entry, warn)
         end
         return status, info
     elseif entry.kind == "weapon" then
-        local oils = allInBags(OILS)
-        local oil = preferred(oils, db.oil)
+        local hand = handOf(entry)
+        local wanted, words = coatings()
+        local oils = allInBags(wanted)
+        local oil = preferred(oils, db[hand.key])
         if not oil then
-            return "skip", "no wizard oil or mana oil in your bags"
+            return "skip", "no " .. words .. " in your bags"
         end
-        local okWeapon, weapon = pcall(GetInventoryItemID, "player", 16)
-        if not okWeapon or not plain(weapon) then
-            return "skip", "no main-hand weapon"
+        local okWeapon, weapon = pcall(GetInventoryItemID, "player", hand.slot)
+        weapon = okWeapon and plain(weapon)
+        if not weapon then
+            return "skip", "no " .. hand.word .. " weapon"
         end
-        local left = weaponBuffLeft()
+        if hand == HANDS.off and C_Item and C_Item.GetItemInfoInstant then
+            -- a shield or a held item takes no coating (item class 2 = weapons)
+            local okClass, _, _, _, _, _, class = pcall(C_Item.GetItemInfoInstant, weapon)
+            if okClass and plain(class) and class ~= 2 then
+                return "skip", "no weapon in the off hand"
+            end
+        end
+        local left = weaponBuffLeft(hand)
         if left == false then
             return "skip", "the game doesn't say what is on your weapon right now"
         end
         if fine(left) then
             return "ok"
         end
-        return need(left, oil.name, oil.icon, { type = "macro", macrotext = "/use " .. oil.name .. "\n/use 16" }, "Puts " .. oil.name .. " on your main-hand weapon", oils, "oil", oil)
+        return need(left, oil.name, oil.icon, { type = "macro", macrotext = "/use " .. oil.name .. "\n/use " .. hand.slot }, "Puts " .. oil.name .. " on your " .. hand.word .. " weapon", oils, hand.kind, oil)
     elseif entry.kind == "item" then
         local item = findItem(entry.name)
         if not item then
@@ -1373,8 +1431,8 @@ local function flyTooltip(self)
 end
 
 local function choiceAction(kind, choice)
-    if kind == "oil" then
-        return { type = "macro", macrotext = "/use " .. choice.name .. "\n/use 16" }
+    if kind == "oil" or kind == "offhand" then
+        return { type = "macro", macrotext = "/use " .. choice.name .. "\n/use " .. (kind == "offhand" and 17 or 16) }
     end
     return { type = "item", item = "item:" .. choice.id, unit = "player" }
 end
@@ -1416,8 +1474,8 @@ local function openFlyout(owner)
             b = makeButton("ReadyBarFlyoutButton" .. position, flyout, flyTooltip)
             b:SetScript("PostClick", function(self, _, down)
                 if self.choice then
-                    if self.choiceKind == "oil" then
-                        db.oil = self.choice.name
+                    if self.choiceKind == "oil" or self.choiceKind == "offhand" then
+                        db[self.choiceKind] = self.choice.name
                     else
                         db.food = self.choice.name
                     end
@@ -1529,8 +1587,8 @@ function checkBuffs()
                     end
                     for _, choice in ipairs(self.choices) do
                         if choice.id == self.chosenID then
-                            if self.choiceKind == "oil" then
-                                db.oil = choice.name
+                            if self.choiceKind == "oil" or self.choiceKind == "offhand" then
+                                db[self.choiceKind] = choice.name
                             elseif db.food ~= false then
                                 db.food = choice.name
                             end
@@ -1695,6 +1753,9 @@ events:SetScript("OnEvent", function(_, event, arg)
         if db.oil ~= nil and type(db.oil) ~= "string" then
             db.oil = nil
         end
+        if db.offhand ~= nil and type(db.offhand) ~= "string" then
+            db.offhand = nil
+        end
         if db.buffs ~= nil then
             local good = type(db.buffs) == "table"
             for _, entry in ipairs(good and db.buffs or {}) do
@@ -1706,6 +1767,26 @@ events:SetScript("OnEvent", function(_, event, arg)
             if not good then
                 db.buffs = nil   -- the starting list is made again
             end
+        end
+        -- a Rogue's list from before 0.4.0 has no off hand: added once, after the main hand
+        -- (taken off again with /rbar buff remove, it stays off)
+        if type(db.buffs) == "table" and not db.offhandAdded and playerClass() == "ROGUE" then
+            local main, off
+            for index, entry in ipairs(db.buffs) do
+                if entry.kind == "weapon" then
+                    if entry.hand == "off" then
+                        off = index
+                    else
+                        main = index
+                    end
+                end
+            end
+            if main and not off then
+                table.insert(db.buffs, main + 1, { kind = "weapon", hand = "off" })
+            end
+        end
+        if playerClass() == "ROGUE" then
+            db.offhandAdded = true
         end
     elseif UNIT_EVENTS[event] then
         if not hidden(arg) and (arg == nil or arg == "player") then

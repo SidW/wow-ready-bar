@@ -1,9 +1,8 @@
 ## Interface: 16001
 ## Title: Ready Bar
-## Notes: A small bar in the look of your action bars for the things to press in a bad moment: healing potion, escape skills, trinkets. Each icon can glow when its moment comes (low health, low mana, lost control). A second row shows long buffs that are missing or running out. /rbar for options.
-## Version: 0.3.7
+## Notes: A small bar in the look of your action bars for the things to press in a bad moment: healing potion, escape skills, trinkets. Each icon can glow when its moment comes (low health, low mana, lost control). A second row shows long buffs that are missing or running out, and a Rogue's poisons. /rbar for options.
+## Version: 0.4.0
 ## Author: Sid
-## OptionalDeps: ToppedOffForever
 ## SavedVariablesPerCharacter: ReadyBarDB
 
 ReadyBar.lua
