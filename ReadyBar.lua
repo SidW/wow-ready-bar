@@ -13,7 +13,7 @@
 -- poison on each weapon). That row hides in combat: the game doesn't let an addon read your
 -- buffs or change a button then.
 -- The starting lists depend on the class: Priest, Druid and Rogue have their own.
--- The buff checks follow ToppedOff Forever by severd8 (MIT licence), which Sid used before.
+-- Inspired by ToppedOff Forever by severd8, which Sid used before writing this.
 --
 -- Forever hides your health and mana from addons: they can't be compared or calculated
 -- with. So the game does the work: a curve turns the hidden percentage into 1 (at or below
@@ -51,7 +51,7 @@
 -- /rbar probe              what the game told this addon the last times you lost control
 
 local ADDON = ...
-local VERSION = "0.4.0"
+local VERSION = "0.5.0"
 
 local SIZE, GAP = 45, 3     -- an action button's size
 local POTION_PCT, PRAYER_PCT = 20, 35
@@ -104,30 +104,35 @@ local BARS = {
 local function say(text)
     print("|cffffd100Ready Bar:|r " .. text)
 end
+-- what was typed, without the spaces around it
+local function trim(text)
+    return (tostring(text or "")):match("^%s*(.-)%s*$")
+end
 
 -- Forever hides some values from addons: they can be handed on, but not compared, tested
--- or indexed. Every value that comes from the game is asked about here first.
+-- or indexed. So every value that comes from the game goes through `readable` before the
+-- addon looks at it: the value itself when it isn't hidden and is of the wanted type, nil
+-- for anything else. The rest of the file asks through the three small questions below.
 local function hidden(value)
     return issecretvalue ~= nil and issecretvalue(value) == true
 end
-local function show(value)
-    if hidden(value) then
-        return "hidden"
-    end
-    if value == nil then
-        return "nil"
-    end
-    return tostring(value)
-end
-local function isTrue(value)
-    return not hidden(value) and value == true
-end
--- a number the addon may calculate with, or nil
-local function plain(value)
-    if hidden(value) or type(value) ~= "number" then
+local function readable(value, wanted)
+    if hidden(value) or (wanted ~= nil and type(value) ~= wanted) then
         return nil
     end
     return value
+end
+local function plain(value)      -- a number to calculate with, or nil
+    return readable(value, "number")
+end
+local function isTrue(value)     -- a plain yes
+    return readable(value, "boolean") == true
+end
+local function show(value)       -- as text, for /rbar debug and /rbar probe
+    if hidden(value) then
+        return "hidden"
+    end
+    return tostring(value)
 end
 local function inCombat()
     return InCombatLockdown ~= nil and isTrue(InCombatLockdown())
@@ -245,7 +250,7 @@ local function itemInfo(id)
 end
 
 -- Does eating this give Well Fed? Read from the item's tooltip: true, false, or nil while
--- the game hasn't loaded the tooltip yet. (ToppedOff found foods the same way.) A yes is
+-- the game hasn't loaded the tooltip yet. A yes is
 -- kept. A no is read again a few times, some seconds apart, before it is kept: just after
 -- logging in the game hands out a tooltip whose "Use:" text hasn't arrived yet.
 local wellFedItems = {}
@@ -497,29 +502,13 @@ local function barScale()
     return scale * (plain(db.scale) or 1)
 end
 
--- beside ToppedOff's frame (level with its bottom row), or the middle of the screen without it
-local function defaultPoint(scale)
-    local main = _G.ToppedOffForeverFrame
-    if type(main) == "table" and main.GetRight and main.GetBottom then
-        local okR, right = pcall(main.GetRight, main)
-        local okB, bottom = pcall(main.GetBottom, main)
-        right, bottom = okR and plain(right), okB and plain(bottom)
-        local okS, theirs = pcall(function()
-            return main:GetEffectiveScale() / UIParent:GetEffectiveScale()
-        end)
-        theirs = okS and plain(theirs) or 1
-        if right and bottom then
-            -- a frame's own offsets are in its own scale
-            return { "BOTTOMLEFT", "BOTTOMLEFT", (right * theirs + 10) / scale, (bottom * theirs) / scale }
-        end
-    end
-    return { "CENTER", "CENTER", 0, -120 }
-end
+-- where the bar starts: under the middle of the screen, clear of your character
+local START_POINT = { "CENTER", "CENTER", 0, -120 }
 
-local function placeBar(scale)
-    local p = type(db.point) == "table" and db.point or defaultPoint(scale)
+local function placeBar()
+    local spot = type(db.point) == "table" and db.point or START_POINT
     bar:ClearAllPoints()
-    bar:SetPoint(p[1], UIParent, p[2], p[3], p[4])
+    bar:SetPoint(spot[1], UIParent, spot[2], spot[3], spot[4])
 end
 
 local TRIGGER_TEXT = {
@@ -553,71 +542,109 @@ local function tooltip(self)
     GameTooltip:Show()
 end
 
-local function makeButton(name, parent, onEnter)
-    local b = CreateFrame("Button", name, parent, "SecureActionButtonTemplate")
-    b:SetSize(SIZE, SIZE)
-    -- both: the game acts on one of them, by its "cast on key down" setting
-    b:RegisterForClicks("AnyUp", "AnyDown")
-    -- Alt + click does nothing, so Alt + drag can move the bar without drinking the potion
-    b:SetAttribute("alt-type1", "")
-    b:SetAttribute("alt-type2", "")
-    b.icon = b:CreateTexture(nil, "ARTWORK")
-    b.icon:SetAllPoints()
-    if hasAtlas("UI-HUD-ActionBar-IconFrame") and hasAtlas("UI-HUD-ActionBar-IconFrame-Mask") and b.CreateMaskTexture then
-        -- the action bar's own art
-        local mask = b:CreateMaskTexture()
-        mask:SetAtlas("UI-HUD-ActionBar-IconFrame-Mask")
-        mask:SetPoint("TOPLEFT", -8, 8)
-        mask:SetPoint("BOTTOMRIGHT", 8, -8)
-        b.icon:AddMaskTexture(mask)
-        b.frame = b:CreateTexture(nil, "OVERLAY")
-        b.frame:SetPoint("TOPLEFT")
-        b.frame:SetSize(SIZE, SIZE + 1)
-        b.frame:SetAtlas("UI-HUD-ActionBar-IconFrame")
-        b.art = "action bar"
-    else
-        b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-        b.frame = b:CreateTexture(nil, "BACKGROUND")
-        b.frame:SetPoint("TOPLEFT", -1, 1)
-        b.frame:SetPoint("BOTTOMRIGHT", 1, -1)
-        b.frame:SetColorTexture(0, 0, 0, 1)
-        b.art = "plain"
+-- A button is put together from parts. Each part is added by its own function and kept
+-- under the name the rest of the file reads it by: .icon, .frame, .art, .cooldown, .top, .text.
+local ICON_TRIM = 0.08    -- how much of an icon's edge the plain look cuts away
+
+-- the icon inside the action bar's own frame art; false when this client doesn't have that art
+local function dressLikeActionBar(button)
+    if not (button.CreateMaskTexture and hasAtlas("UI-HUD-ActionBar-IconFrame") and hasAtlas("UI-HUD-ActionBar-IconFrame-Mask")) then
+        return false
     end
-    b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-    b.cooldown = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
-    b.cooldown:SetPoint("TOPLEFT", 2, -2)
-    b.cooldown:SetPoint("BOTTOMRIGHT", -2, 2)
-    -- the count sits above the cooldown swirl
-    b.top = CreateFrame("Frame", nil, b)
-    b.top:SetAllPoints()
-    b.top:SetFrameLevel((plain(b.cooldown:GetFrameLevel()) or 2) + 1)
-    b.text = b.top:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
-    b.text:SetPoint("BOTTOMRIGHT", -5, 5)
-    b:RegisterForDrag("LeftButton")
-    b:SetScript("OnDragStart", function()
-        if IsAltKeyDown and IsAltKeyDown() and not inCombat() then
-            bar:StartMoving()
-            bar.moving = true
-        end
-    end)
-    b:SetScript("OnDragStop", function()
-        if bar.moving then
-            bar.moving = false
-            bar:StopMovingOrSizing()
-            local point, _, relative, x, y = bar:GetPoint(1)
-            if plain(x) and plain(y) and type(point) == "string" then
-                db.point = { point, relative or point, x, y }
-            end
-        end
-    end)
-    b:SetScript("OnEnter", onEnter)
-    b:SetScript("OnLeave", function()
-        if GameTooltip then
-            GameTooltip:Hide()
-        end
-    end)
-    b:Hide()
-    return b
+    local mask = button:CreateMaskTexture()
+    mask:SetAtlas("UI-HUD-ActionBar-IconFrame-Mask")
+    mask:SetPoint("TOPLEFT", -8, 8)
+    mask:SetPoint("BOTTOMRIGHT", 8, -8)
+    button.icon:AddMaskTexture(mask)
+    button.frame = button:CreateTexture(nil, "OVERLAY")
+    button.frame:SetAtlas("UI-HUD-ActionBar-IconFrame")
+    button.frame:SetPoint("TOPLEFT")
+    button.frame:SetSize(SIZE, SIZE + 1)
+    return true
+end
+-- without that art: the icon with its edge trimmed, on a black backing one pixel wider
+local function dressPlainly(button)
+    button.icon:SetTexCoord(ICON_TRIM, 1 - ICON_TRIM, ICON_TRIM, 1 - ICON_TRIM)
+    button.frame = button:CreateTexture(nil, "BACKGROUND")
+    button.frame:SetColorTexture(0, 0, 0, 1)
+    button.frame:SetPoint("TOPLEFT", -1, 1)
+    button.frame:SetPoint("BOTTOMRIGHT", 1, -1)
+end
+-- the cooldown swirl, and a layer above it for the count
+local function addSwirlAndCount(button)
+    local swirl = CreateFrame("Cooldown", nil, button, "CooldownFrameTemplate")
+    swirl:SetPoint("TOPLEFT", 2, -2)
+    swirl:SetPoint("BOTTOMRIGHT", -2, 2)
+    local above = CreateFrame("Frame", nil, button)
+    above:SetAllPoints()
+    above:SetFrameLevel((plain(swirl:GetFrameLevel()) or 2) + 1)
+    local count = above:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+    count:SetPoint("BOTTOMRIGHT", -5, 5)
+    button.cooldown, button.top, button.text = swirl, above, count
+end
+-- Alt + drag on any button moves the whole bar; where it is let go is remembered
+local function startMovingBar()
+    if IsAltKeyDown and IsAltKeyDown() and not inCombat() then
+        bar.moving = true
+        bar:StartMoving()
+    end
+end
+local function stopMovingBar()
+    if not bar.moving then
+        return
+    end
+    bar.moving = false
+    bar:StopMovingOrSizing()
+    local point, _, relative, x, y = bar:GetPoint(1)
+    if type(point) == "string" and plain(x) and plain(y) then
+        db.point = { point, relative or point, x, y }
+    end
+end
+local function hideTooltip()
+    if GameTooltip then
+        GameTooltip:Hide()
+    end
+end
+-- grey for "nothing here to use", colour for the rest (an older client's icons can't do it)
+local function setGrey(button, grey)
+    if button.icon.SetDesaturated then
+        button.icon:SetDesaturated(grey)
+    end
+end
+-- what a click on a button does: the secure attributes of an action, the ones it lacks cleared
+local ACTION_KEYS = { "type", "spell", "item", "macrotext", "unit" }
+local function setAction(button, action)
+    for _, key in ipairs(ACTION_KEYS) do
+        button:SetAttribute(key, action and action[key] or nil)
+    end
+end
+
+local function makeButton(name, parent, onEnter)
+    local button = CreateFrame("Button", name, parent, "SecureActionButtonTemplate")
+    button:Hide()
+    button:SetSize(SIZE, SIZE)
+    -- key down and key up, both: the game acts on one of them, by its "cast on key down" setting
+    button:RegisterForClicks("AnyDown", "AnyUp")
+    -- Alt + click does nothing, so Alt + drag can move the bar without drinking the potion
+    for mouseButton = 1, 2 do
+        button:SetAttribute("alt-type" .. mouseButton, "")
+    end
+    button.icon = button:CreateTexture(nil, "ARTWORK")
+    button.icon:SetAllPoints()
+    if dressLikeActionBar(button) then
+        button.art = "action bar"
+    else
+        dressPlainly(button)
+        button.art = "plain"
+    end
+    button:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    addSwirlAndCount(button)
+    button:RegisterForDrag("LeftButton")
+    button:SetScript("OnDragStart", startMovingBar)
+    button:SetScript("OnDragStop", stopMovingBar)
+    button:SetScript("OnEnter", onEnter)
+    button:SetScript("OnLeave", hideTooltip)
+    return button
 end
 local function newButton(index)
     local b = makeButton("ReadyBarButton" .. index, bar, tooltip)
@@ -626,37 +653,60 @@ local function newButton(index)
     return b
 end
 
+-- When a button's thing is ready again, by what the button holds: whether the game
+-- answered, then the cooldown's start and length (they may be hidden: only handed on).
+local READY_AGAIN = {
+    item = function(button)
+        local ask = C_Container and C_Container.GetItemCooldown
+        if not ask then
+            ask = C_Item and C_Item.GetItemCooldown
+        end
+        if ask then
+            return pcall(ask, button.id)
+        end
+    end,
+    trinket = function(button)
+        if GetInventoryItemCooldown then
+            return pcall(GetInventoryItemCooldown, "player", button.slot)
+        end
+    end,
+    spell = function(button)
+        local ask = C_Spell and C_Spell.GetSpellCooldown
+        if ask then
+            local ok, times = pcall(ask, button.id)
+            times = ok and readable(times, "table")
+            if times then
+                return true, times.startTime, times.duration
+            end
+        end
+    end,
+}
+-- how many of an item you carry, under its icon; the icon goes grey at none
+local function showCount(button)
+    if not (C_Item and C_Item.GetItemCount) then
+        return
+    end
+    local ok, count = pcall(C_Item.GetItemCount, button.id)
+    if ok then
+        button.text:SetText(count)
+        local number = plain(count)
+        if number then
+            setGrey(button, number == 0)
+        end
+    end
+end
 -- counts and cooldowns: safe in combat
 local function refresh()
     for index = 1, shown do
-        local b = buttons[index]
-        if b.kind == "item" then
-            if C_Item and C_Item.GetItemCount then
-                local ok, count = pcall(C_Item.GetItemCount, b.id)
-                if ok then
-                    b.text:SetText(count)
-                    local number = plain(count)
-                    if number and b.icon.SetDesaturated then
-                        b.icon:SetDesaturated(number == 0)
-                    end
-                end
-            end
-            local getCD = (C_Container and C_Container.GetItemCooldown) or (C_Item and C_Item.GetItemCooldown)
-            if getCD then
-                local ok, start, duration = pcall(getCD, b.id)
-                if ok then
-                    pcall(b.cooldown.SetCooldown, b.cooldown, start, duration)
-                end
-            end
-        elseif b.kind == "trinket" and GetInventoryItemCooldown then
-            local ok, start, duration = pcall(GetInventoryItemCooldown, "player", b.slot)
+        local button = buttons[index]
+        if button.kind == "item" then
+            showCount(button)
+        end
+        local ask = READY_AGAIN[button.kind]
+        if ask then
+            local ok, start, length = ask(button)
             if ok then
-                pcall(b.cooldown.SetCooldown, b.cooldown, start, duration)
-            end
-        elseif b.kind == "spell" and C_Spell and C_Spell.GetSpellCooldown then
-            local ok, cd = pcall(C_Spell.GetSpellCooldown, b.id)
-            if ok and not hidden(cd) and type(cd) == "table" then
-                pcall(b.cooldown.SetCooldown, b.cooldown, cd.startTime, cd.duration)
+                pcall(button.cooldown.SetCooldown, button.cooldown, start, length)
             end
         end
     end
@@ -694,51 +744,60 @@ end
 ---------------------------------------------------------------------------------------
 -- Lighting
 ---------------------------------------------------------------------------------------
-local curves = {}           -- by percentage: hidden percentage -> 1 at or below it, 0 above
-local testCurve             -- always 1: /rbar test sends health and mana through the real path
-local testing = false
+-- Health and mana can't be read. But the game will run the hidden percentage through a
+-- curve of ours and hand back the result, and a frame's opacity takes that result as it
+-- is. So every threshold is a step: 1 up to the percentage, 0 from one point above it.
+local steps = {}            -- [percentage] = the game's curve for that threshold; false when it couldn't be made
+local testing = false       -- /rbar test: a step that is 1 everywhere, so the real path is what lights up
 local lostControl = false   -- from the older "control lost" event, used when there is no count
 
-local function makeCurve(points)
-    if not (C_CurveUtil and C_CurveUtil.CreateCurve) then
-        return nil
+-- a curve of the game's through the points x1, y1, x2, y2, ...; false when the game has none to give
+local function newCurve(...)
+    local create = C_CurveUtil and C_CurveUtil.CreateCurve
+    if not create then
+        return false
     end
-    local ok, made = pcall(C_CurveUtil.CreateCurve)
-    if not ok or not made then
-        return nil
+    local ok, curve = pcall(create)
+    if not (ok and curve) then
+        return false
     end
-    for _, point in ipairs(points) do
-        pcall(made.AddPoint, made, point[1], point[2])
+    for i = 1, select("#", ...), 2 do
+        local x, y = select(i, ...)
+        pcall(curve.AddPoint, curve, x, y)
     end
-    return made
+    return curve
 end
-local function curveFor(pct)
-    if testing then
-        testCurve = testCurve or makeCurve({ { 0, 1 }, { 1, 1 } })
-        return testCurve
+-- the step for a percentage, made the first time it is asked for
+local function stepAt(pct)
+    local key = testing and "test" or math.max(1, math.min(99, math.floor(tonumber(pct) or 20)))
+    if steps[key] == nil then
+        if key == "test" then
+            steps[key] = newCurve(0, 1, 1, 1)
+        else
+            local edge = key / 100
+            steps[key] = newCurve(0, 1, edge, 1, math.min(edge + 0.01, 1), 0, 1, 0)
+        end
     end
-    pct = math.max(1, math.min(99, math.floor(tonumber(pct) or 20)))
-    if curves[pct] == nil then
-        local t = pct / 100
-        curves[pct] = makeCurve({ { 0, 1 }, { t, 1 }, { math.min(t + 0.01, 1), 0 }, { 1, 0 } }) or false
-    end
-    return curves[pct] or nil
+    return steps[key] or nil
 end
+-- whom to ask for each kind of percentage, given the step to run it through
+local PERCENT_OF = {
+    health = function(step)
+        return UnitHealthPercent("player", true, step)
+    end,
+    mana = function(step)
+        return UnitPowerPercent("player", 0, false, step)   -- 0: mana, among the game's kinds of power
+    end,
+}
 
 -- the value for one percentage trigger: 0, or what the game's curve gives (hidden)
 local function percentValue(kind, pct)
-    local curve = curveFor(pct)
-    if not curve then
-        return 0
-    end
-    local ok, value
-    if kind == "health" and UnitHealthPercent then
-        ok, value = pcall(UnitHealthPercent, "player", true, curve)
-    elseif kind == "mana" and UnitPowerPercent then
-        ok, value = pcall(UnitPowerPercent, "player", 0, false, curve)   -- 0 is mana
-    end
-    if ok then
-        return value
+    local step, ask = stepAt(pct), PERCENT_OF[kind]
+    if step and ask then
+        local ok, value = pcall(ask, step)   -- a client without the call fails here, and stays dark
+        if ok then
+            return value
+        end
     end
     return 0
 end
@@ -963,22 +1022,15 @@ local function layout()
         b.kind, b.id, b.label, b.slot, b.entry, b.index = item.kind, item.id, item.label, item.slot, item.entry, item.index
         if item.kind == "spell" then
             -- cast as from an action bar: on your target when the spell needs one
-            b:SetAttribute("type", "spell")
-            b:SetAttribute("spell", item.label)
-            b:SetAttribute("item", nil)
-            b:SetAttribute("unit", nil)
+            setAction(b, { type = "spell", spell = item.label })
+        elseif item.kind == "trinket" then
+            setAction(b, { type = "item", item = tostring(item.slot), unit = "player" })   -- by its equipment slot
         else
-            b:SetAttribute("unit", "player")
-            b:SetAttribute("type", "item")
-            -- a trinket is used by its equipment slot, anything else by its item
-            b:SetAttribute("item", item.kind == "trinket" and tostring(item.slot) or ("item:" .. item.id))
-            b:SetAttribute("spell", nil)
+            setAction(b, { type = "item", item = "item:" .. item.id, unit = "player" })
         end
         if item.kind ~= "item" then
             b.text:SetText("")
-            if b.icon.SetDesaturated then
-                b.icon:SetDesaturated(false)
-            end
+            setGrey(b, false)
         end
         b.icon:SetTexture(item.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
         b:ClearAllPoints()
@@ -996,7 +1048,7 @@ local function layout()
     bar:SetScale(scale)
     bar:SetSize(math.max(1, #items) * (SIZE + GAP) - GAP, SIZE)
     if not bar.moving then
-        placeBar(scale)
+        placeBar()
     end
     bar:SetShown(#items > 0)
 
@@ -1073,9 +1125,10 @@ local CLASS_BUFFS = {
     DRUID = { "Mark of the Wild", "Thorns" },
     MAGE = { "Arcane Intellect" },
 }
--- the buffs food gives, and the ones you have while still eating (from ToppedOff)
-local WELL_FED = { "well fed", "increased agility", "increased intellect", "increased stamina", "increased strength",
-    "increased spirit", "mana regeneration" }
+-- The names the game gives the buff from stat food (most foods say "Well Fed", some name
+-- the stat instead), and the names of the one you carry while you are still sitting and eating.
+local WELL_FED = { "increased agility", "increased intellect", "increased spirit", "increased stamina",
+    "increased strength", "mana regeneration", "well fed" }
 local EATING = { "food", "food & drink", "refreshment" }
 local RESTED = { aura = "well-rested", bag = "Cozy Sleeping Bag", stacks = 3 }
 local OILS = { "wizard oil", "mana oil" }
@@ -1216,59 +1269,99 @@ if hooksecurefunc then
     end
 end
 
--- what is on a weapon for a while (oils, stones, poisons): seconds left of the
--- longest (0 = no end), nil when there is none, false when the game doesn't say.
--- hand: one of HANDS (the main hand without it).
+-- What is on a weapon for a while: an oil, a stone, a poison. The game has two calls for
+-- it, and each is wrapped here to answer the same way: a list with the seconds left on
+-- every coating it found (0 for one with no end, an empty list for a bare weapon), nil
+-- when this client doesn't have the call, false when the game keeps the answer hidden.
 -- Not told apart yet: in Forever a stone and a poison share a weapon, and a stone alone
 -- counts here as a coated weapon.
-local function weaponBuffLeft(hand)
-    hand = hand or HANDS.main
-    local api = C_Item and C_Item.GetWeaponEnchantInfo
-    local slots = Enum and Enum.WeaponSlot
-    if api and slots and slots[hand.enum] ~= nil then
-        local ok, list = pcall(api, slots[hand.enum])
-        if ok and not hidden(list) and type(list) == "table" then
-            local permanent = Enum.ItemEnchantType and Enum.ItemEnchantType.Permanent
-            local best
-            for _, e in pairs(list) do
-                if type(e) == "table" then
-                    if hidden(e.hasEnchant) then
-                        return false
-                    end
-                    if e.hasEnchant and not (permanent and plain(e.enchantType) == permanent) then
-                        local left = (plain(e.timeLeft) or 0) / 1000
-                        if left == 0 then
-                            return 0
-                        end
-                        if not best or left > best then
-                            best = left
-                        end
-                    end
-                end
-            end
-            return best
-        end
+
+-- one entry of the newer call's list: the seconds left when it is a coating, nil when it
+-- is nothing or an enchanter's lasting work, false when the game hides it
+local function coatingSeconds(enchant, lasting)
+    if type(enchant) ~= "table" then
+        return nil
     end
-    if not GetWeaponEnchantInfo then
+    local has = enchant.hasEnchant
+    if hidden(has) then
         return false
     end
-    -- the old call answers for both hands at once: four values each, the main hand first
-    local all = { pcall(GetWeaponEnchantInfo) }
-    local ok, has, expires = all[1], all[2 + hand.legacy], all[3 + hand.legacy]
-    if not ok or hidden(has) then
+    if not has or (lasting ~= nil and plain(enchant.enchantType) == lasting) then
+        return nil
+    end
+    return (plain(enchant.timeLeft) or 0) / 1000
+end
+-- the newer call: everything on one weapon, an enchanter's lasting work among it
+local function coatingsListed(hand)
+    local ask = C_Item and C_Item.GetWeaponEnchantInfo
+    local slot = Enum and Enum.WeaponSlot and Enum.WeaponSlot[hand.enum]
+    if not ask or slot == nil then
+        return nil
+    end
+    local ok, enchants = pcall(ask, slot)
+    enchants = ok and readable(enchants, "table")
+    if not enchants then
+        return nil
+    end
+    local lasting = Enum.ItemEnchantType and Enum.ItemEnchantType.Permanent
+    local found = {}
+    for _, enchant in pairs(enchants) do
+        local seconds = coatingSeconds(enchant, lasting)
+        if seconds == false then
+            return false
+        end
+        found[#found + 1] = seconds   -- nil (not a coating) adds nothing
+    end
+    return found
+end
+-- the older call: one answer for both hands, four values each (has one, milliseconds left, ...)
+local function coatingsOldCall(hand)
+    if not GetWeaponEnchantInfo then
+        return nil
+    end
+    local answer = { pcall(GetWeaponEnchantInfo) }
+    local has, milliseconds = answer[2 + hand.legacy], answer[3 + hand.legacy]
+    if not answer[1] or hidden(has) then
         return false
     end
     if not has then
-        return nil
+        return {}
     end
-    return (plain(expires) or 0) / 1000
+    return { (plain(milliseconds) or 0) / 1000 }
+end
+local COATING_CALLS = { coatingsListed, coatingsOldCall }
+
+-- seconds left of the longest coating on a hand's weapon (0 = no end), nil when the weapon
+-- is bare, false when the game doesn't say. hand: one of HANDS (the main hand without it).
+local function weaponBuffLeft(hand)
+    hand = hand or HANDS.main
+    for _, ask in ipairs(COATING_CALLS) do
+        local found = ask(hand)
+        if found == false then
+            return false
+        elseif found then
+            local most
+            for _, seconds in ipairs(found) do
+                if seconds == 0 then
+                    return 0
+                end
+                if not most or seconds > most then
+                    most = seconds
+                end
+            end
+            return most
+        end
+    end
+    return false
 end
 
+-- "45s" under a minute, whole minutes rounded up from there ("2m" for 90 seconds)
 local function timeText(seconds)
+    local amount, unit = math.floor(seconds), "s"
     if seconds >= 60 then
-        return math.ceil(seconds / 60) .. "m"
+        amount, unit = math.ceil(seconds / 60), "m"
     end
-    return math.floor(seconds) .. "s"
+    return amount .. unit
 end
 
 local function buffLabel(entry)
@@ -1606,13 +1699,9 @@ function checkBuffs()
                 end)
                 buffButtons[position] = b
             end
-            for _, key in ipairs({ "type", "spell", "item", "macrotext", "unit" }) do
-                b:SetAttribute(key, info.action and info.action[key] or nil)
-            end
+            setAction(b, info.action)
             b.icon:SetTexture(info.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
-            if b.icon.SetDesaturated then
-                b.icon:SetDesaturated(info.action == nil)   -- grey: nothing in your bags to fix it with
-            end
+            setGrey(b, info.action == nil)   -- grey: nothing in your bags to fix it with
             b:ClearAllPoints()
             b:SetPoint("BOTTOMLEFT", buffRow, "BOTTOMLEFT", (position - 1) * (SIZE + GAP), 0)
             b:Show()
@@ -1703,15 +1792,17 @@ function validSlots(list)
 end
 
 local events = CreateFrame("Frame")
-events:RegisterEvent("ADDON_LOADED")
-events:RegisterEvent("PLAYER_ENTERING_WORLD")
-events:RegisterEvent("PLAYER_REGEN_ENABLED")
-events:RegisterEvent("PLAYER_REGEN_DISABLED")
-events:RegisterEvent("BAG_UPDATE_DELAYED")
-events:RegisterEvent("ACTIONBAR_SLOT_CHANGED")
-for _, name in ipairs({ "LOSS_OF_CONTROL_ADDED", "LOSS_OF_CONTROL_UPDATE", "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED",
-    "SPELLS_CHANGED", "SPELL_UPDATE_COOLDOWN", "BAG_UPDATE_COOLDOWN", "GET_ITEM_INFO_RECEIVED", "PLAYER_LEVEL_UP",
-    "PLAYER_EQUIPMENT_CHANGED", "ACTIVE_TALENT_GROUP_CHANGED", "UPDATE_BONUS_ACTIONBAR", "UI_SCALE_CHANGED" }) do
+-- everything the bar listens to, by what it is for; a name this client doesn't know is passed over
+local LISTEN_TO = {
+    "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "UI_SCALE_CHANGED",                                    -- starting up
+    "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",                                                -- combat begins and ends
+    "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED", "PLAYER_EQUIPMENT_CHANGED",                     -- what you carry and wear
+    "SPELLS_CHANGED", "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_LEVEL_UP",                             -- what you know
+    "ACTIONBAR_SLOT_CHANGED", "UPDATE_BONUS_ACTIONBAR",                                             -- your own action bars
+    "SPELL_UPDATE_COOLDOWN", "BAG_UPDATE_COOLDOWN",                                                 -- cooldowns
+    "LOSS_OF_CONTROL_ADDED", "LOSS_OF_CONTROL_UPDATE", "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED",
+}
+for _, name in ipairs(LISTEN_TO) do
     pcall(events.RegisterEvent, events, name)
 end
 local UNIT_EVENTS = { UNIT_HEALTH = "health", UNIT_MAXHEALTH = "health", UNIT_POWER_UPDATE = "mana", UNIT_MAXPOWER = "mana",
@@ -1853,7 +1944,7 @@ end
 SLASH_READYBAR1 = "/rbar"
 SLASH_READYBAR2 = "/readybar"
 SlashCmdList["READYBAR"] = function(msg)
-    msg = (msg or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    msg = trim(msg)
     local command, rest = msg:match("^(%S*)%s*(.-)$")
     command = (command or ""):lower()
     local waits = inCombat() and " The bar itself changes when combat ends." or ""

@@ -1,5 +1,11 @@
 # Changes
 
+## 0.5.0
+- The passages that had been written following ToppedOff Forever are rewritten in this addon's own structure: reading values the game hides, the health and mana glow, what is on a weapon, how a button is put together, counts and cooldowns, where the bar starts, the events listened to.
+- Nothing is meant to behave differently. `tests/test_bar.py` holds the bottom row's behaviour, and was passed by 0.4.0 before the rewrite began.
+- The bar no longer looks for ToppedOff Forever's frame to start beside: it starts under the middle of the screen.
+- The plain look (clients without the action bar's art) trims an icon's edge by 8% instead of 7%.
+
 ## 0.4.0
 - The starting lists depend on the class. Priest keeps Desperate Prayer, Druid starts with Barkskin, Rogue with Evasion and Vanish.
 - Rogue: the buff row checks the poison on each weapon, main hand and off hand, each with its own remembered choice. A Rogue who used an older version gets the off-hand entry added once.

@@ -9,7 +9,7 @@ Forever hides health and mana from addons, so the health and mana triggers hand 
 
 ## Status
 
-Personal for now: version 0.4.0, used on Sid's own characters and tried nowhere else. The source is public here; the addon is not on CurseForge or any other addon site. `ROADMAP.md` lists what stands between this and a release there.
+Personal for now: version 0.5.0, used on Sid's own characters and tried nowhere else. The source is public here; the addon is not on CurseForge or any other addon site. `ROADMAP.md` lists what stands between this and a release there.
 
 | Class | Starting bottom row | Starting buff row |
 |---|---|---|
@@ -50,8 +50,9 @@ The tests run the addon file in a small stand-in for the game (`tests/mock.lua`)
 
 ```
 pip install lupa
-python3 tests/test_classes.py
-python3 tests/test_weapon_api.py
+python3 tests/test_bar.py          # the bottom row: buttons, look, cooldowns, the glow, moving the bar
+python3 tests/test_classes.py      # starting lists by class, the buff row, a Rogue's poisons
+python3 tests/test_weapon_api.py   # the game's newer call for what is on a weapon
 ```
 
 They show that the file loads and that the lists and the buff row decide as intended. They cannot show what the real client does: every change still needs a look in the game.
@@ -62,4 +63,6 @@ MIT, see `LICENSE`.
 
 ## Credits
 
-The buff checks (Well Fed, eating, the weapon coating) and the health and mana glow follow ToppedOff Forever by severd8, which is under the MIT licence. Its notice is in `THIRD-PARTY.md`.
+Inspired by ToppedOff Forever by severd8 (MIT licence), which Sid used before writing this.
+
+Versions up to 0.4.0 held passages written following its code. They were rewritten in 0.5.0 in this addon's own structure. Those versions stay in this repository's history, so ToppedOff Forever's notice stays in `THIRD-PARTY.md`.
