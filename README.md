@@ -62,4 +62,4 @@ MIT, see `LICENSE`.
 
 ## Credits
 
-The buff checks (Well Fed, eating, the weapon coating) follow ToppedOff Forever by severd8, which is under the MIT licence.
+The buff checks (Well Fed, eating, the weapon coating) and the health and mana glow follow ToppedOff Forever by severd8, which is under the MIT licence. Its notice is in `THIRD-PARTY.md`.

@@ -2,10 +2,6 @@
 
 The addon grows with Sid's own play. It goes onto an addon site only when the list under "Before a public release" is done.
 
-## Now that the source is public
-
-- Still to do: the buff checks follow ToppedOff Forever by severd8 (MIT). Its copyright line and the MIT text belong in this repository beside the credit in the README.
-
 ## Check in the game (0.4.0, tested only in the stand-in game so far)
 
 - Rogue: both poison icons appear, the click coats the right weapon, the icon goes away afterwards.
@@ -28,6 +24,6 @@ The addon grows with Sid's own play. It goes onto an addon site only when the li
    - right-click an icon for its trigger, its percentage and "remove";
    - one page under the game's Settings > AddOns for on/off, scale, the warning time and reset.
    The slash commands stay.
-4. **Packaging:** the licence and the notice from the section above, a `.pkgmeta` that leaves `tests/` and the `.md` files out of the zip, a tagged release.
+4. **Packaging:** a `.pkgmeta` that leaves `tests/` and the `.md` files out of the zip, a tagged release.
 5. **A project page:** a name nobody else has, a description that leads with the glow triggers (they work although Forever hides health and mana), screenshots.
 6. **Tried by somebody else** on a class Sid doesn't play.
