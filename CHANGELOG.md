@@ -5,6 +5,7 @@
 - Nothing is meant to behave differently. `tests/test_bar.py` holds the bottom row's behaviour, and was passed by 0.4.0 before the rewrite began.
 - The bar no longer looks for ToppedOff Forever's frame to start beside: it starts under the middle of the screen.
 - The plain look (clients without the action bar's art) trims an icon's edge by 8% instead of 7%.
+- Tried in the game on a Priest before it went onto `main`.
 
 ## 0.4.0
 - The starting lists depend on the class. Priest keeps Desperate Prayer, Druid starts with Barkskin, Rogue with Evasion and Vanish.

@@ -2,19 +2,9 @@
 
 The addon grows with Sid's own play. It goes onto an addon site only when the list under "Before a public release" is done.
 
-## Check in the game (0.4.0 and 0.5.0, tested only in the stand-in game so far)
+## Check in the game
 
-0.5.0 rewrote the heart of the bar, so each of these wants one look:
-
-- The potion's icon lights up when health falls to its percentage, and goes dark again above it.
-- A mana trigger does the same (`/rbar add <spell> mana 40`).
-- An icon with the control trigger lights up while stunned or feared.
-- `/rbar test` lights every icon that has a trigger for five seconds.
-- A click drinks the potion, casts the spell, uses the trinket; the cooldown swirl and the potion's count show.
-- Alt + drag moves the bar; `/rbar reset` puts it under the middle of the screen.
-- The buff row still shows food, the weapon oil or poisons, and class buffs, and a click fixes each.
-
-0.4.0, the Rogue and the Druid:
+0.5.0 was tried in the game on a Priest on 29 December 2026: the glow, the clicks, cooldowns, counts and the buff row work. Still to look at, from 0.4.0:
 
 - Both poison icons appear, the click coats the right weapon, the icon goes away afterwards.
 - Does the game tell an addon what is on the off hand? If the off-hand icon says "the game doesn't say what is on your weapon right now" in `/rbar buff`, it does not.
