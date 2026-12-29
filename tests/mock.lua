@@ -2,9 +2,13 @@
 msgs = {}
 function print(...) local t = {} for i = 1, select("#", ...) do t[#t + 1] = tostring(select(i, ...)) end msgs[#msgs + 1] = table.concat(t, " ") end
 local frames = {}
+FRAMELIST = frames
+-- A frame, texture or font string: every method exists. Calls are counted, and the last
+-- arguments of each are kept in .calls, so a test can ask what the addon did to it.
 local function stub()
-    local f = { scripts = {}, attrs = {} }
+    local f = { scripts = {}, attrs = {}, calls = {}, count = {}, made = {} }
     return setmetatable(f, { __index = function(t, k)
+        if type(k) ~= "string" then return nil end
         if k == "SetScript" then return function(self, name, fn) self.scripts[name] = fn end end
         if k == "GetScript" then return function(self, name) return self.scripts[name] end end
         if k == "SetAttribute" then return function(self, name, v) self.attrs[name] = v end end
@@ -15,15 +19,27 @@ local function stub()
         if k == "IsShown" or k == "IsVisible" then return function() return true end end
         if k == "GetName" then return function() return rawget(t, "name") end end
         if k == "GetPoint" then return function() return "CENTER", UIParent, "CENTER", 0, 0 end end
-        if k:match("^Create") then return function() return stub() end end
+        if k:match("^Create") then return function(self, ...)
+            local child = stub()
+            child.madeWith = { k, ... }
+            self.made[#self.made + 1] = child
+            return child
+        end end
         if k:match("^Get") then return function() return nil end end
-        if k:match("^[A-Z]") then return function() end end
+        if k:match("^[A-Z]") then return function(self, ...)
+            self.calls[k] = { n = select("#", ...), ... }
+            self.count[k] = (self.count[k] or 0) + 1
+            if k == "RegisterEvent" or k == "RegisterUnitEvent" then
+                self.events = self.events or {}
+                self.events[(...)] = true
+            end
+        end end
         return nil
     end })
 end
 function CreateFrame(kind, name, parent, template)
     local f = stub()
-    f.name, f.kind = name, kind
+    f.name, f.frameType, f.frameParent, f.frameTemplate = name, kind, parent, template
     frames[#frames + 1] = f
     if name then _G[name] = f end
     return f
@@ -37,7 +53,6 @@ function UnitAffectingCombat() return false end
 function UnitLevel() return LEVEL or 40 end
 function UnitClass() return CLASS_NAME or "Rogue", CLASS or "ROGUE" end
 function RegisterStateDriver() end
-function UnitIsDeadOrGhost() return false end
 C_Timer = { After = function(_, fn) LATER = LATER or {} LATER[#LATER + 1] = fn end, NewTicker = function() return {} end }
 -- bags: BAG = { {id=, name=, level=, class=} ... } all in the backpack
 BAG = {}
@@ -73,3 +88,51 @@ function fire(event, ...)
 end
 function later() local l = LATER or {} LATER = {} for _, fn in ipairs(l) do fn() end end
 function addItem(id, name, level, class, use) ITEMS[id] = { name = name, level = level, class = class, use = use } BAG[#BAG + 1] = { id = id } end
+
+-- health and mana, as the game gives them to an addon: only through a curve
+HEALTH, MANA = 1, 1          -- 0..1
+CURVES, PERCENT_ASKED = {}, {}
+C_CurveUtil = { CreateCurve = function()
+    local c = { points = {} }
+    function c:AddPoint(x, y) self.points[#self.points + 1] = { x, y } end
+    function c:At(x)
+        local p = self.points
+        if #p == 0 then return 0 end
+        if x <= p[1][1] then return p[1][2] end
+        for i = 2, #p do
+            if x <= p[i][1] then
+                local a, b = p[i - 1], p[i]
+                if b[1] == a[1] then return b[2] end
+                return a[2] + (b[2] - a[2]) * (x - a[1]) / (b[1] - a[1])
+            end
+        end
+        return p[#p][2]
+    end
+    CURVES[#CURVES + 1] = c
+    return c
+end }
+function UnitHealthPercent(unit, predicted, curve)
+    PERCENT_ASKED[#PERCENT_ASKED + 1] = { "health", unit, predicted, curve }
+    return curve:At(HEALTH)
+end
+function UnitPowerPercent(unit, power, unmodified, curve)
+    PERCENT_ASKED[#PERCENT_ASKED + 1] = { "mana", unit, power, unmodified, curve }
+    return curve:At(MANA)
+end
+DEAD = false
+function UnitIsDeadOrGhost() return DEAD end
+-- cooldowns: start and length
+C_Container.GetItemCooldown = function(id) return 10 + id, 60, 1 end
+function GetInventoryItemCooldown(unit, slot) return 7, 120 + slot, 1 end
+C_Spell.GetSpellCooldown = function(id) return { startTime = 5, duration = 30 + id } end
+C_Item.GetItemSpell = function(id) return ITEMS[id] and ITEMS[id].use end
+-- the action bar's own art: ATLAS = true when the client has it
+ATLAS = false
+C_Texture = { GetAtlasInfo = function(name) return ATLAS and {} or nil end }
+-- loss of control: how many effects the game shows
+LOC = 0
+C_LossOfControl = { GetActiveLossOfControlDataCount = function() return LOC end }
+function frameNamed(name) return _G[name] end
+function tick(seconds) for _, f in ipairs(frames) do local fn = f.scripts.OnUpdate if fn then fn(f, seconds or 0.2) end end end
+
+function FRAMES() return FRAMELIST end
