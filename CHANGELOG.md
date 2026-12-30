@@ -1,5 +1,10 @@
 # Changes
 
+## 0.5.1
+- The buff row: an icon for something that comes out of your bags (the food, the weapon oil or poison, an item you added yourself) shows how many uses are left in its corner, as the action bars do. Charges are counted, so an oil with five charges says 5.
+- When such a buff is running out and not yet gone, the time left moves to the top left of the icon, above the count. Icons for spells are unchanged.
+- Not yet tried in the game.
+
 ## 0.5.0
 - The passages that had been written following ToppedOff Forever are rewritten in this addon's own structure: reading values the game hides, the health and mana glow, what is on a weapon, how a button is put together, counts and cooldowns, where the bar starts, the events listened to.
 - Nothing is meant to behave differently. `tests/test_bar.py` holds the bottom row's behaviour, and was passed by 0.4.0 before the rewrite began.

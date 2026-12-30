@@ -51,7 +51,7 @@
 -- /rbar probe              what the game told this addon the last times you lost control
 
 local ADDON = ...
-local VERSION = "0.5.0"
+local VERSION = "0.5.1"
 
 local SIZE, GAP = 45, 3     -- an action button's size
 local POTION_PCT, PRAYER_PCT = 20, 35
@@ -695,6 +695,19 @@ local function showCount(button)
         end
     end
 end
+-- how many times an item can still be used: every one in your bags, and for an item with
+-- charges (a Wizard Oil) every charge. Handed on as the game gives it, "" when it won't say.
+local function usesLeft(id)
+    if not (id and C_Item and C_Item.GetItemCount) then
+        return ""
+    end
+    local ok, count = pcall(C_Item.GetItemCount, id, false, true)
+    if not ok or count == nil then
+        return ""
+    end
+    return count
+end
+
 -- counts and cooldowns: safe in combat
 local function refresh()
     for index = 1, shown do
@@ -1382,13 +1395,15 @@ end
 -- How one entry stands. Returns "ok", "skip" with the reason it isn't checked, or "need"
 -- with what to show: { label, icon, text, detail, action }
 local function judge(entry, warn)
-    local function need(left, label, icon, action, extra, choices, choiceKind, chosen)
+    -- `counted`: an item that is used up but has no other choices (a named item, an elixir)
+    local function need(left, label, icon, action, extra, choices, choiceKind, chosen, counted)
         local text, detail = "", "Missing"
         if left then
             text, detail = timeText(left), "Runs out in " .. timeText(left)
         end
         return "need", { label = label, icon = icon, text = text, detail = detail, action = action, extra = extra,
-            choices = choices, choiceKind = choiceKind, chosenID = chosen and chosen.id }
+            choices = choices, choiceKind = choiceKind, chosenID = chosen and chosen.id,
+            countID = (counted or chosen) and (counted or chosen).id }
     end
     local function fine(left)
         return left and (left == 0 or left >= warn)
@@ -1485,7 +1500,7 @@ local function judge(entry, warn)
         if fine(left) then
             return "ok"
         end
-        return need(left, item.name, item.icon, { type = "item", item = "item:" .. item.id, unit = "player" }, "Use " .. item.name)
+        return need(left, item.name, item.icon, { type = "item", item = "item:" .. item.id, unit = "player" }, "Use " .. item.name, nil, nil, nil, item)
     end
     return "skip", "unknown kind of entry"
 end
@@ -1697,6 +1712,9 @@ function checkBuffs()
                         hoverToken = hoverToken + 1   -- left before the second was up
                     end
                 end)
+                -- the time left, for an icon whose corner shows how many are left
+                b.time = b.top:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+                b.time:SetPoint("TOPLEFT", 4, -4)
                 buffButtons[position] = b
             end
             setAction(b, info.action)
@@ -1716,7 +1734,15 @@ function checkBuffs()
         local b = buffButtons[position]
         b.label, b.detail, b.extra, b.usable = info.label, info.detail, info.extra, info.action ~= nil
         b.choices, b.choiceKind, b.chosenID = info.choices, info.choiceKind, info.chosenID
-        b.text:SetText(info.text)
+        if info.countID then
+            -- something from your bags: how many uses are left in the corner, as on the
+            -- action bars, and the time left above it
+            b.text:SetText(usesLeft(info.countID))
+            b.time:SetText(info.text)
+        else
+            b.text:SetText(info.text)
+            b.time:SetText("")
+        end
     end
 end
 

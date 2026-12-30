@@ -57,6 +57,7 @@ C_Timer = { After = function(_, fn) LATER = LATER or {} LATER[#LATER + 1] = fn e
 -- bags: BAG = { {id=, name=, level=, class=} ... } all in the backpack
 BAG = {}
 ITEMS = {}
+COUNTS, COUNT_ASKED = {}, {}
 C_Container = {
     GetContainerNumSlots = function(bag) return bag == 0 and #BAG or 0 end,
     GetContainerItemID = function(bag, slot) return BAG[slot] and BAG[slot].id end,
@@ -65,7 +66,8 @@ C_Container = {
 C_Item = {
     GetItemInfo = function(id) local i = ITEMS[id] if i then return i.name, nil, 1, 1, i.level or 1, "Consumable", "", 20, "", 1234 end end,
     GetItemInfoInstant = function(id) local i = ITEMS[id] if i then return id, "", "", "", 1234, i.class or 0, 0 end end,
-    GetItemCount = function() return 5 end,
+    -- COUNTS[id] = how many uses are left (5 when not set); COUNT_ASKED keeps how it was asked
+    GetItemCount = function(id, bank, uses) COUNT_ASKED[id] = { bank = bank, uses = uses } return COUNTS[id] or 5 end,
     GetItemNameByID = function(id) return ITEMS[id] and ITEMS[id].name end,
     GetItemIconByID = function() return 1234 end,
 }

@@ -126,5 +126,25 @@ check("druid buffs have Mark of the Wild", "Mark of the Wild" in b, b)
 # 9. a class with no list of its own
 L = boot('CLASS = "WARRIOR" LEVEL = 30'); t = out(L, "")
 check("warrior loads with potion and trinkets", "Evasion" not in t and "Desperate" not in t, t)
+# 10. the buff row: an icon for something from your bags says how many uses are left
+L = boot(PRIEST + 'COUNTS[10] = 17')
+L.execute('''
+function buffButton(wanted)
+    for i = 1, 8 do
+        local b = _G["ReadyBarBuff" .. i]
+        if b and tostring(b.attrs.macrotext or b.attrs.item or b.attrs.spell):find(wanted, 1, true) then return b end
+    end
+end
+function shown(fs) return fs and fs.calls.SetText and fs.calls.SetText[1] end
+''')
+check("oil icon: uses left in the corner", L.eval('shown(buffButton("Lesser Wizard Oil").text)') == 17, L.eval('shown(buffButton("Lesser Wizard Oil").text)'))
+check("oil icon: charges are counted, the bank is not", L.eval('COUNT_ASKED[10].uses') == True and L.eval('COUNT_ASKED[10].bank') == False)
+check("oil icon: missing, so no time", L.eval('shown(buffButton("Lesser Wizard Oil").time)') == "")
+check("spell icon: no count", L.eval('shown(buffButton("Power Word: Fortitude").text)') == "", L.eval('shown(buffButton("Power Word: Fortitude").text)'))
+# the oil is nearly gone: the count stays in the corner, the time left sits above it
+L.execute('COUNTS[10] = 16 ENCH[16] = 100 fire("UNIT_INVENTORY_CHANGED", "player") tick(1.1)')
+check("oil running out: count still in the corner", L.eval('shown(buffButton("Lesser Wizard Oil").text)') == 16, L.eval('shown(buffButton("Lesser Wizard Oil").text)'))
+t = L.eval('shown(buffButton("Lesser Wizard Oil").time)')
+check("oil running out: time left above it", isinstance(t, str) and t != "", t)
 print(); print("FAILED: %d" % len(fails), fails)
 sys.exit(1 if fails else 0)

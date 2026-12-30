@@ -9,7 +9,7 @@ Forever hides health and mana from addons, so the health and mana triggers hand 
 
 ## Status
 
-Personal for now: version 0.5.0, used on Sid's own characters and tried nowhere else. The source is public here; the addon is not on CurseForge or any other addon site. `ROADMAP.md` lists what stands between this and a release there.
+Personal for now: version 0.5.1, used on Sid's own characters and tried nowhere else. The source is public here; the addon is not on CurseForge or any other addon site. `ROADMAP.md` lists what stands between this and a release there.
 
 | Class | Starting bottom row | Starting buff row |
 |---|---|---|
