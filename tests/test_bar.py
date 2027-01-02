@@ -121,10 +121,10 @@ check("action-bar look: masked icon inside the frame art", ev(L, 'B(1).art') == 
 want = set("""ADDON_LOADED PLAYER_ENTERING_WORLD PLAYER_REGEN_ENABLED PLAYER_REGEN_DISABLED BAG_UPDATE_DELAYED ACTIONBAR_SLOT_CHANGED
 LOSS_OF_CONTROL_ADDED LOSS_OF_CONTROL_UPDATE PLAYER_CONTROL_LOST PLAYER_CONTROL_GAINED SPELLS_CHANGED SPELL_UPDATE_COOLDOWN
 BAG_UPDATE_COOLDOWN GET_ITEM_INFO_RECEIVED PLAYER_LEVEL_UP PLAYER_EQUIPMENT_CHANGED ACTIVE_TALENT_GROUP_CHANGED UPDATE_BONUS_ACTIONBAR
-UI_SCALE_CHANGED UNIT_HEALTH UNIT_MAXHEALTH UNIT_POWER_UPDATE UNIT_MAXPOWER UNIT_AURA UNIT_INVENTORY_CHANGED""".split())
+UI_SCALE_CHANGED UNIT_HEALTH UNIT_MAXHEALTH UNIT_POWER_UPDATE UNIT_MAXPOWER UNIT_AURA UNIT_INVENTORY_CHANGED UNIT_PET""".split())
 L.execute('got = {} for _, f in ipairs(FRAMES()) do for e in pairs(f.events or {}) do got[#got + 1] = e end end')
 got = set(L.eval('got').values())
-check("the same events as before", got == want, sorted(got ^ want))
+check("the events listened to (UNIT_PET since 0.6.0)", got == want, sorted(got ^ want))
 
 # ---- how long is left, as the buff row words it
 L = boot('CLASS = "MAGE" LEVEL = 40 addItem(10, "Lesser Wizard Oil", 30) WORN[16] = 100 ITEMS[100] = { name = "Staff", class = 2 }')

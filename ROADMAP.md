@@ -13,13 +13,14 @@ The addon grows with Sid's own play. It goes onto an addon site only when the li
 
 ## Next for Sid's own characters
 
-- Hunter: aspects and the pet's food are not looked at.
+- Hunter, from 0.6.0, still to look at in a fight: does Mend Pet light up as the pet drops, and go dark when the pet dies? Does Call Pet show after a flight, and not while riding?
+- Hunter: the pet's food. The game gives an addon no way to read the pet's happiness, so there is nothing to show yet.
 - Sharpening stones and weightstones as a weapon coating.
 - A poison's charges: only its time is read.
 
 ## Before a public release
 
-1. **Every class** gets its own starting lists (Warrior, Paladin, Hunter, Shaman, Warlock, and Mage's bottom row are missing).
+1. **Every class** gets its own starting lists (Warrior, Paladin, Shaman, Warlock, and Mage's bottom row are missing).
 2. **Other languages.** Items are found by English words in their names ("healing potion", "instant poison", "well fed" in a tooltip, "Cozy Sleeping Bag"). Either find them by item and spell id, or say plainly that only the English client works.
 3. **A way in without typing:**
    - drag a spell or an item onto the bar to add it;

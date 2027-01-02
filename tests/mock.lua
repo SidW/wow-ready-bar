@@ -81,7 +81,12 @@ function GetWeaponEnchantInfo()
 end
 KNOWN = {}
 C_Spell = { GetSpellInfo = function(name) if KNOWN[name] then return { name = name, spellID = KNOWN[name], iconID = 99 } end end }
-C_UnitAuras = { GetAuraDataByIndex = function() return nil end }
+-- your buffs, by name and without an end: AURAS = { "Aspect of the Hawk", ... }
+AURAS = {}
+C_UnitAuras = { GetAuraDataByIndex = function(unit, index)
+    local name = AURAS[index]
+    if name then return { name = name, expirationTime = 0, applications = 1 } end
+end }
 function fire(event, ...)
     for _, f in ipairs(frames) do
         local fn = f.scripts.OnEvent
@@ -115,6 +120,7 @@ C_CurveUtil = { CreateCurve = function()
 end }
 function UnitHealthPercent(unit, predicted, curve)
     PERCENT_ASKED[#PERCENT_ASKED + 1] = { "health", unit, predicted, curve }
+    if unit == "pet" then return curve:At(PET and PET.health or 0) end
     return curve:At(HEALTH)
 end
 function UnitPowerPercent(unit, power, unmodified, curve)
@@ -122,7 +128,12 @@ function UnitPowerPercent(unit, power, unmodified, curve)
     return curve:At(MANA)
 end
 DEAD = false
-function UnitIsDeadOrGhost() return DEAD end
+-- a Hunter's pet: nil (none out), or { health = 0..1, dead = true when its body lies there }
+PET = nil
+function UnitExists(unit) if unit == "pet" then return PET ~= nil end return true end
+function UnitIsDeadOrGhost(unit) if unit == "pet" then return PET ~= nil and PET.dead == true end return DEAD end
+MOUNTED = false
+function IsMounted() return MOUNTED end
 -- cooldowns: start and length
 C_Container.GetItemCooldown = function(id) return 10 + id, 60, 1 end
 function GetInventoryItemCooldown(unit, slot) return 7, 120 + slot, 1 end

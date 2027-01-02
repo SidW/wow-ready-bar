@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Ready Bar
-## Notes: A small bar in the look of your action bars for the things to press in a bad moment: healing potion, escape skills, trinkets. Each icon can glow when its moment comes (low health, low mana, lost control). A second row shows long buffs that are missing or running out, and a Rogue's poisons. /rbar for options.
-## Version: 0.5.1
+## Notes: A small bar in the look of your action bars for the things to press in a bad moment: healing potion, escape skills, trinkets. Each icon can glow when its moment comes (low health, low mana, a hurt pet, lost control). A second row shows long buffs that are missing or running out, a Rogue's poisons, and a Hunter's aspect and pet. /rbar for options.
+## Version: 0.6.0
 ## Author: Sid
 ## SavedVariablesPerCharacter: ReadyBarDB
 

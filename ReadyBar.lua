@@ -5,14 +5,16 @@
 -- up with the game's golden proc glow while the trigger holds:
 --   health  -  your health is at or below a percentage
 --   mana    -  your mana is at or below a percentage
+--   pet     -  your pet's health is at or below a percentage (dark while no pet is out)
 --   control -  you have lost control of your character
 --   none    -  never lights, just a button with its cooldown
 -- Above it sits a second row that is usually empty: your long buffs, each shown only while
 -- it is missing or about to run out, and cast or used with a click (class buffs, Well Fed,
 -- Well-Rested from the Cozy Sleeping Bag, a weapon oil, elixirs you carry; for a Rogue the
--- poison on each weapon). That row hides in combat: the game doesn't let an addon read your
+-- poison on each weapon; for a Hunter an aspect, and the pet when it is away or dead). That
+-- row hides in combat: the game doesn't let an addon read your
 -- buffs or change a button then.
--- The starting lists depend on the class: Priest, Druid and Rogue have their own.
+-- The starting lists depend on the class: Priest, Druid, Rogue and Hunter have their own.
 -- Inspired by ToppedOff Forever by severd8, which Sid used before writing this.
 --
 -- Forever hides your health and mana from addons: they can't be compared or calculated
@@ -27,7 +29,7 @@
 --                          know right now, such as a talent of the other spec, is added too
 --                          and appears when it is known)
 -- /rbar remove <n>         take entry n off
--- /rbar trigger <n> <health|mana|control|none> [percent]
+-- /rbar trigger <n> <health|mana|pet|control|none> [percent]
 -- /rbar add <name> health 50   the same, with a trigger straight away
 -- /rbar test               lights every icon that has a trigger for 5 seconds
 -- /rbar buff               the buff row: what is checked, and how each stands
@@ -51,10 +53,10 @@
 -- /rbar probe              what the game told this addon the last times you lost control
 
 local ADDON = ...
-local VERSION = "0.5.1"
+local VERSION = "0.6.0"
 
 local SIZE, GAP = 45, 3     -- an action button's size
-local POTION_PCT, PRAYER_PCT = 20, 35
+local POTION_PCT, PRAYER_PCT, PET_PCT = 20, 35, 50
 -- the player's class as the game names it in every language ("PRIEST"), nil when it doesn't say
 local function playerClass()
     if not UnitClass then
@@ -72,6 +74,8 @@ local CLASS_SLOTS = {
     DRUID = { { what = "spell", name = "Barkskin", trigger = "health", pct = PRAYER_PCT } },
     ROGUE = { { what = "spell", name = "Evasion", trigger = "health", pct = PRAYER_PCT },
         { what = "spell", name = "Vanish", trigger = "none" } },
+    HUNTER = { { what = "spell", name = "Feign Death", trigger = "health", pct = PRAYER_PCT },
+        { what = "spell", name = "Mend Pet", trigger = "pet", pct = PET_PCT } },
 }
 local function defaultSlots()
     local list = {
@@ -87,7 +91,9 @@ local function defaultSlots()
 end
 local DEFAULTS = { on = true, actionbar = true, warn = 3 }
 local db = { on = true, actionbar = true, slots = defaultSlots() }
-local TRIGGERS = { health = true, mana = true, control = true, none = true }
+local TRIGGERS = { health = true, mana = true, pet = true, control = true, none = true }
+-- the triggers that take a percentage
+local PERCENT_TRIGGERS = { health = true, mana = true, pet = true }
 
 -- what counts as the healing item: a potion first, a Healthstone when there is none
 local WANTED = { "healing potion", "healthstone" }
@@ -514,6 +520,7 @@ end
 local TRIGGER_TEXT = {
     health = "lights up at %d%% health or less",
     mana = "lights up at %d%% mana or less",
+    pet = "lights up when your pet is at %d%% health or less",
     control = "lights up while you have lost control",
     none = "no trigger",
 }
@@ -801,6 +808,9 @@ local PERCENT_OF = {
     mana = function(step)
         return UnitPowerPercent("player", 0, false, step)   -- 0: mana, among the game's kinds of power
     end,
+    pet = function(step)
+        return UnitHealthPercent("pet", true, step)
+    end,
 }
 
 -- the value for one percentage trigger: 0, or what the game's curve gives (hidden)
@@ -820,9 +830,24 @@ local function isDead()
     return ok and isTrue(dead)
 end
 
--- health and mana triggers
+-- The pet is out and alive. The game says both plainly (seen in Sid's game, January 2027),
+-- while the pet's health is as hidden as your own.
+local function petAlive()
+    if not UnitExists then
+        return false
+    end
+    local ok, exists = pcall(UnitExists, "pet")
+    if not (ok and isTrue(exists)) then
+        return false
+    end
+    local okDead, dead = pcall(UnitIsDeadOrGhost, "pet")
+    return not (okDead and isTrue(dead))
+end
+
+-- health, mana and pet triggers
 local function updatePercent(kind)
-    local off = not db.on or isDead()
+    -- with no living pet there is no health to ask about (/rbar test lights the icon all the same)
+    local off = not db.on or isDead() or (kind == "pet" and not testing and not petAlive())
     for index = 1, shown do
         local b = buttons[index]
         if b.entry.trigger == kind then
@@ -889,6 +914,7 @@ local function updateAll()
     end
     updatePercent("health")
     updatePercent("mana")
+    updatePercent("pet")
     updateControl()
 end
 
@@ -949,7 +975,7 @@ local checkBuffs
 -- file). Each has its own id and is applied once, at the first layout after a /reload, for
 -- the named character (every character when no name is given). One that has been applied
 -- is never applied again, so taking the entry off in game with /rbar remove sticks.
--- add = { what = "spell" | "item" | "manapotion", name = ..., trigger = "health" | "mana" | "control" | "none", pct = ... }
+-- add = { what = "spell" | "item" | "manapotion", name = ..., trigger = "health" | "mana" | "pet" | "control" | "none", pct = ... }
 -- position = where in the list it goes (the end when left out)
 local REQUESTS = {
     -- 2026-12-24: Vampiric Embrace on the bar, lit at 50% health or less
@@ -958,6 +984,8 @@ local REQUESTS = {
     { id = 2, character = "Catchyou Juju", position = 2, add = { what = "manapotion", trigger = "mana", pct = 20 } },
     -- 2026-12-26: Silence at the end of the bar, no trigger (shown while the Shadow talents know it)
     { id = 3, character = "Catchyou Juju", add = { what = "spell", name = "Silence", trigger = "none" } },
+    -- 2027-01-02: the Hunter's best mana potion, right after the healing potion, lit at 20% mana or less
+    { id = 4, character = "Nyra Nightstar", position = 2, add = { what = "manapotion", trigger = "mana", pct = 20 } },
 }
 local validSlots
 local requestsDone = false
@@ -1137,7 +1165,11 @@ local CLASS_BUFFS = {
     PRIEST = { "Power Word: Fortitude", "Divine Spirit", "Inner Fire" },
     DRUID = { "Mark of the Wild", "Thorns" },
     MAGE = { "Arcane Intellect" },
+    HUNTER = { "Aspect of the Hawk", "Trueshot Aura" },
 }
+-- A Hunter wears one aspect at a time, so any aspect counts for the one on the list: the
+-- icon is there only while no aspect is up at all.
+local ASPECT = "aspect of the "
 -- The names the game gives the buff from stat food (most foods say "Well Fed", some name
 -- the stat instead), and the names of the one you carry while you are still sitting and eating.
 local WELL_FED = { "increased agility", "increased intellect", "increased spirit", "increased stamina",
@@ -1166,6 +1198,9 @@ local LEVEL_CAP = 60
 local function defaultBuffs()
     local list = {}
     local class = playerClass()
+    if class == "HUNTER" then
+        list[#list + 1] = { kind = "pet" }
+    end
     for _, name in ipairs(CLASS_BUFFS[class or ""] or {}) do
         list[#list + 1] = { kind = "spell", name = name }
     end
@@ -1226,6 +1261,39 @@ local function longest(names)
         end
     end
     return best
+end
+
+-- the same for every buff whose name begins with some words (a Hunter's aspects)
+local function longestBeginning(words)
+    local best
+    for name, left in pairs(auras) do
+        if name:sub(1, #words) == words then
+            if left == 0 then
+                return 0
+            end
+            if not best or left > best then
+                best = left
+            end
+        end
+    end
+    return best
+end
+
+-- riding or on a flight path: the pet is put away by the game, not lost
+local function riding()
+    if IsMounted then
+        local ok, mounted = pcall(IsMounted)
+        if ok and isTrue(mounted) then
+            return true
+        end
+    end
+    if UnitOnTaxi then
+        local ok, onTaxi = pcall(UnitOnTaxi, "player")
+        if ok and isTrue(onTaxi) then
+            return true
+        end
+    end
+    return false
 end
 
 -- The food you ate last is the default. Eating from your bags or from an action button
@@ -1383,6 +1451,8 @@ local function buffLabel(entry)
         return "Well Fed" .. (chosen and (" (" .. chosen.name .. ")") or (type(db.food) == "string" and (" (" .. db.food .. ")") or ""))
     elseif entry.kind == "rested" then
         return "Well-Rested (" .. RESTED.bag .. ")"
+    elseif entry.kind == "pet" then
+        return "pet (Call Pet when it is away, Revive Pet when it is dead)"
     elseif entry.kind == "weapon" then
         if playerClass() == "ROGUE" then
             return handOf(entry).word .. " poison"
@@ -1415,10 +1485,34 @@ local function judge(entry, warn)
         end
         local lower = spell.name:lower()
         local left = longest({ lower, ALSO[lower] })
+        local extra
+        if lower:sub(1, #ASPECT) == ASPECT then
+            left = left or longestBeginning(ASPECT)
+            extra = "No aspect is up"
+        end
         if fine(left) then
             return "ok"
         end
-        return need(left, spell.name, spell.icon, { type = "spell", spell = spell.name, unit = "player" })
+        return need(left, spell.name, spell.icon, { type = "spell", spell = spell.name, unit = "player" }, extra)
+    elseif entry.kind == "pet" then
+        if playerClass() ~= "HUNTER" then
+            return "skip", "only a Hunter's pet is looked at"
+        end
+        if riding() then
+            return "skip", "riding"
+        end
+        if petAlive() then
+            return "ok"
+        end
+        -- a dead pet that still lies there is the only one the game shows as dead
+        local okExists, exists = pcall(UnitExists, "pet")
+        local dead = okExists and isTrue(exists)
+        local spell = findSpell(dead and "Revive Pet" or "Call Pet")
+        if not spell then
+            return "skip", "this character doesn't know " .. (dead and "Revive Pet" or "Call Pet")
+        end
+        return need(nil, spell.name, spell.icon, { type = "spell", spell = spell.name, unit = "player" },
+            dead and "Your pet is dead" or "Your pet is not with you")
     elseif entry.kind == "food" then
         if db.food == false then
             return "skip", "turned off (/rbar buff food auto turns it on again)"
@@ -1833,12 +1927,22 @@ for _, name in ipairs(LISTEN_TO) do
 end
 local UNIT_EVENTS = { UNIT_HEALTH = "health", UNIT_MAXHEALTH = "health", UNIT_POWER_UPDATE = "mana", UNIT_MAXPOWER = "mana",
     UNIT_AURA = "buffs", UNIT_INVENTORY_CHANGED = "buffs" }
-for name in pairs(UNIT_EVENTS) do
+for name, kind in pairs(UNIT_EVENTS) do
     if events.RegisterUnitEvent then
-        pcall(events.RegisterUnitEvent, events, name, "player")
+        if kind == "health" then
+            pcall(events.RegisterUnitEvent, events, name, "player", "pet")   -- the pet's health too
+        else
+            pcall(events.RegisterUnitEvent, events, name, "player")
+        end
     else
         pcall(events.RegisterEvent, events, name)
     end
+end
+-- the pet comes, goes or changes
+if events.RegisterUnitEvent then
+    pcall(events.RegisterUnitEvent, events, "UNIT_PET", "player")
+else
+    pcall(events.RegisterEvent, events, "UNIT_PET")
 end
 local CONTROL_EVENTS = { LOSS_OF_CONTROL_ADDED = true, LOSS_OF_CONTROL_UPDATE = true, PLAYER_CONTROL_LOST = true, PLAYER_CONTROL_GAINED = true }
 events:SetScript("OnEvent", function(_, event, arg)
@@ -1905,6 +2009,55 @@ events:SetScript("OnEvent", function(_, event, arg)
         if playerClass() == "ROGUE" then
             db.offhandAdded = true
         end
+        -- A Hunter's lists from before 0.6.0 get the Hunter's entries once (taken off again in
+        -- game, they stay off). Another class's starting skill, which a Hunter can never
+        -- learn, goes: a list copied from another character brings those along.
+        if playerClass() == "HUNTER" and not db.hunterAdded then
+            db.hunterAdded = true
+            local foreign = {}
+            for class, list in pairs(CLASS_SLOTS) do
+                if class ~= "HUNTER" then
+                    for _, entry in ipairs(list) do
+                        foreign[entry.name] = true
+                    end
+                end
+            end
+            for index = #db.slots, 1, -1 do
+                if db.slots[index].what == "spell" and foreign[db.slots[index].name] then
+                    table.remove(db.slots, index)
+                end
+            end
+            for _, wanted in ipairs(CLASS_SLOTS.HUNTER) do
+                local have, at = false, #db.slots + 1
+                for index, entry in ipairs(db.slots) do
+                    if entry.what == wanted.what and entry.name == wanted.name then
+                        have = true
+                    end
+                    if entry.what == "trinket" and index < at then
+                        at = index     -- before the trinkets, as in the starting list
+                    end
+                end
+                if not have then
+                    table.insert(db.slots, at, { what = wanted.what, name = wanted.name, trigger = wanted.trigger, pct = wanted.pct })
+                end
+            end
+            if type(db.buffs) == "table" then
+                local at = 1
+                local function add(wanted)
+                    for _, entry in ipairs(db.buffs) do
+                        if entry.kind == wanted.kind and entry.name == wanted.name then
+                            return
+                        end
+                    end
+                    table.insert(db.buffs, at, wanted)
+                    at = at + 1
+                end
+                add({ kind = "pet" })
+                for _, name in ipairs(CLASS_BUFFS.HUNTER) do
+                    add({ kind = "spell", name = name })
+                end
+            end
+        end
     elseif UNIT_EVENTS[event] then
         if not hidden(arg) and (arg == nil or arg == "player") then
             if UNIT_EVENTS[event] == "buffs" then
@@ -1913,6 +2066,12 @@ events:SetScript("OnEvent", function(_, event, arg)
                 updatePercent(UNIT_EVENTS[event])
             end
         end
+        if UNIT_EVENTS[event] == "health" and not hidden(arg) and (arg == nil or arg == "pet") then
+            updatePercent("pet")
+        end
+    elseif event == "UNIT_PET" then
+        updatePercent("pet")
+        checkBuffs()
     elseif CONTROL_EVENTS[event] then
         if event == "PLAYER_CONTROL_LOST" then
             lostControl = true
@@ -1930,6 +2089,7 @@ events:SetScript("OnEvent", function(_, event, arg)
             waitingForCombatEnd = false
             layoutSoon()
         end
+        checkBuffs()     -- a pet that died in the fight shows up now
     else
         bagsDirty = true
         if event == "BAG_UPDATE_DELAYED" then
@@ -1990,10 +2150,10 @@ SlashCmdList["READYBAR"] = function(msg)
         -- a trigger may follow the name: /rbar add Vampiric Embrace health 50
         local trigger, pct = "none", nil
         local name, word, number = rest:match("^(.-)%s+(%a+)%s*(%d*)$")
-        if name and name ~= "" and TRIGGERS[word:lower()] and (number == "" or word:lower() == "health" or word:lower() == "mana") then
+        if name and name ~= "" and TRIGGERS[word:lower()] and (number == "" or PERCENT_TRIGGERS[word:lower()]) then
             rest, trigger, pct = name, word:lower(), tonumber(number)
         end
-        if trigger == "health" or trigger == "mana" then
+        if PERCENT_TRIGGERS[trigger] then
             pct = pct or 20
             if pct < 5 or pct > 90 then
                 say("the percentage is 5 to 90.")
@@ -2029,11 +2189,11 @@ SlashCmdList["READYBAR"] = function(msg)
         local index, trigger, pct = rest:match("^(%d+)%s+(%a+)%s*(%d*)$")
         index, trigger, pct = tonumber(index), (trigger or ""):lower(), tonumber(pct)
         if not index or not db.slots[index] or not TRIGGERS[trigger] then
-            say("/rbar trigger <n> <health|mana|control|none> [percent], for example /rbar trigger 1 health 25")
+            say("/rbar trigger <n> <health|mana|pet|control|none> [percent], for example /rbar trigger 1 health 25")
             return
         end
         local entry = db.slots[index]
-        if trigger == "health" or trigger == "mana" then
+        if PERCENT_TRIGGERS[trigger] then
             pct = pct or entry.pct or 20
             if pct < 5 or pct > 90 then
                 say("the percentage is 5 to 90.")
@@ -2178,8 +2338,9 @@ SlashCmdList["READYBAR"] = function(msg)
         testing = true
         updatePercent("health")        -- through the real hidden path, with a curve that is always 1
         updatePercent("mana")
+        updatePercent("pet")
         setControl(1)
-        say("lighting every icon that has a trigger for 5 seconds (health and mana through the same hidden path as the real thing).")
+        say("lighting every icon that has a trigger for 5 seconds (health, mana and the pet's health through the same hidden path as the real thing).")
         C_Timer.After(5, function()
             testing = false
             updateAll()
@@ -2243,7 +2404,7 @@ SlashCmdList["READYBAR"] = function(msg)
                 tostring(e.kind), tostring(e.display), tostring(e.priority), tostring(e.spell), tostring(e.left)))
         end
     else
-        say("/rbar (the list), /rbar add <name> [trigger], /rbar remove <n>, /rbar trigger <n> <health|mana|control|none> [percent], /rbar buff, /rbar test, "
+        say("/rbar (the list), /rbar add <name> [trigger], /rbar remove <n>, /rbar trigger <n> <health|mana|pet|control|none> [percent], /rbar buff, /rbar test, "
             .. "/rbar on, /rbar off, /rbar actionbar, /rbar scale <n>, /rbar reset, /rbar defaults, /rbar debug, /rbar probe")
     end
 end
